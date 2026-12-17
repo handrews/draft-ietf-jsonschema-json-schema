@@ -174,10 +174,12 @@ defined, and the annotation process can be disabled as a performance or
 resource consumption optimization.
 A basic annotation exampe can be seen at {{title-example}}.
 
-Output annotations might only be "as true as" the input, and useful only for select inputs. For example, annotations may only meaningfully describe inputs with a particular "profile" link relation, or in some particular context. In any event, annotations never describe violations (rejected inputs).
-
-As noted in {{val-ann}}, annotation production and output can be highly
-configurable to support performance trade-offs and/or streaming output.
+Output annotations are only correct for accepted inputs.  Annotation keywords
+define their own semantics, but JSON Schema does not mandate how applications
+make use of those semantics.  The presence of an annotation in the output
+does not guarantee its relevance iin all contexts.  For example, an
+annotation from the "description" keyword may be relevant as help text
+in a UI, but not have any use when processing the annotated value.
 
 ### Internet media types
 
