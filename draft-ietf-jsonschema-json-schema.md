@@ -260,6 +260,14 @@ and constrain JSON values.  Used in validation, the schema defines the valid
 set, or all possible inputs that validate successfully.
 A JSON Schema is also a JSON value and may also be an instance of some meta-schema.
 
+**Output**
+
+A data structure, serializable to JSON, reporting whether the input was
+accepted or rejected.  Depending on the output configuration, output
+can also include annotations for accepted instances, or errors for
+rejected input.  Annotation and error output use the same set of fields
+to express how the annotation or error is associated with the input.
+
 **Schema Resource**
 
 A JSON *Schema resource* is a schema uniquely identified by a URI, in
@@ -2979,7 +2987,17 @@ Each keyword is evaluated separately unless explicitly specified
 otherwise, so if "maxLength" restricted the input to strings,
 then including "null" in "type" would not have any useful effect.
 
-## Annotations
+## Annotations and Errors
+
+JSON Schema associates information with the input in two ways:
+
+* Accepted instances are annoted with information from annotation keywords.
+* Rejected input is associated with error information explaining the rejection.
+
+Errors and annotationsuse the same underlying information to indicate where
+in the input, the schema, and the evaluation process the information was produced.
+
+### Annotations
 
 JSON Schema can annotate an instance with information, whenever the instance
 validates against the schema object containing the annotation, and all of its
