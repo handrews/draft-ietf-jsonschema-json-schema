@@ -133,7 +133,7 @@ subschema applicator keywords ({{subschema-keywords}}) and
 validation assertion  keywords ({{validation-keywords}})
 as these are the keywords most commonly used when authoring schemas. In addition,
 the formats used with the `format` keyword are defined in {{format-vocab}}.  Other
-sections up to and including {{metadata}} may be interesting depending on
+sections up to and including {{understanding-output}} may be interesting depending on
 the topic of the chapter.
 
 * Implementors will need to understand the requirements in sections 3 through 10 but also
@@ -1114,9 +1114,9 @@ at an index not covered by the adjacent prefixItems
 Omitting this keyword has the same assertion behavior as
 the empty schema.
 
-Examples of `items` can be found in other examples in this specification.
-One of the clearest is in {{output-structure}}, where the `items` keyword
-requires the input to be a list of points objects.
+-~~~~~~~~~~
+{::include ./examples/output-structure-example.json}
+-~~~~~~~~~~
 
 ### "contains"
 
@@ -1184,14 +1184,17 @@ all such properties.
 Omitting this keyword has the same assertion behavior as
 an empty schema.
 
-One of the most frequent examples of using "additionalProperties" is to
-give it a value of `false` to forbid all unspecified properties.
-See {{output-structure}} for an example of this.
-
 In the example above for {{properties}}, the "phone_numbers" field
 can have any internal properties with names such as "home", "office" or
 "cell", but the value for any property inside "phone_numbers" is
 constrained to the format of a phone number by "additionalProperties".
+
+One of the most frequent examples of using "additionalProperties" is to
+give it a value of `false` to forbid all unspecified properties.
+
+~~~~~~~~~~
+{::include ./examples/output-structure-example.json}
+~~~~~~~~~~
 
 ### "patternProperties"
 
@@ -2341,6 +2344,9 @@ This keyword is most commonly used by applications outside of the scope
 of this specification, such as generating documentation or web forms
 from schemas.
 
+# Understanding Output {#understanding-output}
+
+TBD
 
 # Loading and Processing Schemas {#loading-and-processing}
 
@@ -2750,8 +2756,8 @@ subschemas have been evaluated, although in some circumstances evaluation
 may be short-circuited due to assertion results.  Implementations MAY
 short-circuit evaluation if analysis of the schema at load time shows that
 no annotation production or keyword dependency communication could be
-impacted, **and** if the runtime configuration does not request "verbose"
-output ({{verbose}}).
+impacted, **and** if the runtime configuration does not request "trace"
+output ({{trace}}).
 
 
 ## Lexical Scope and Dynamic Scope {#scopes}
@@ -2822,8 +2828,8 @@ to the validation results of its parent evaluations:
   subsequently be deemed relevant.
 
 Annotations and errors MUST only be included in output if the output
-configuration includes them; note that only "verbose" ({{verbose}})
-output formats include irrelevant output.
+configuration includes them; note that only the "trace" ({{trace}})
+output configuration includes irrelevant output.
 
 Dependency information MUST only be used from evaluations considered
 to be relevant at the time of the depending keyword's evaluation,
@@ -3022,27 +3028,6 @@ The only exception is that subschemas of a schema object that has
 failed validation MAY be skipped, as annotations are not retained
 for failing schemas.
 
-### Producing Annotations
-
-Annotations are produced by keywords that explicitly define
-annotation-producing behavior.  Note that boolean schemas cannot
-produce annotations as they do not make use of keywords.
-
-See {{relevance}} for conditions under which annotations
-appear in output, and how they are managed throughout the
-evaluation process.
-
-A produced annotation MUST include the following information:
-
-* The name of the keyword that produces the annotation
-* The instance location to which it is attached, as a JSON Pointer
-* The schema location path, indicating how reference keywords
-  such as "$ref" were followed to reach the absolute schema location.
-* The absolute schema location of the attaching keyword, as a URI.
-  This MAY be omitted if it is the same as the schema location path
-  from above.
-* The attached value
-
 ## Reserved Locations
 
 A final category of keywords simply reserve a location to hold re-usable
@@ -3069,351 +3054,184 @@ parts of an input outside the current evaluation location.
 Keywords that allow adjusting the location using a Relative JSON Pointer SHOULD
 default to using the current location if a default is desirable.
 
-# Output Formatting {#output}
+# Results and Output {#output}
 
 JSON Schema is defined to be platform-independent.  As such, to increase compatibility
-across platforms, implementations SHOULD conform to a standard validation output
+across platforms, implementations MUST conform to a standard validation output
 format.  This section describes the minimum requirements that consumers will need to
 properly interpret validation results.
 
-## Format
+Several configuration options ({{configuring-output}}) are
+defined to allow for performance trade-offs regarding output,
+including disabling it entirely in favor of a boolean acceptance flag.
+Implementations MAY place limits on resource consumption
+involved in tracking and producing output.  Such limits
+MUST NOT silently impact what output is returned.
+
+## Producing Annotations or Errors
+
+Annotations are produced by keywords that explicitly define
+annotation-producing behavior.  Note that boolean schemas cannot
+produce annotations as they do not make use of keywords.
+
+Errors MAY be produced by any keyword, although some keywords
+such as "title" do not define any error contisions.  The
+boolean schema `false` does not produce its own error, as
+the failure is reported by its parent keyword.
+
+See {{relevance}} for conditions under which annotations or errors
+appear in output, and how they are managed throughout the
+evaluation process.
+
+### Output Units
+
+Annotations and errors are both reporting using output units,
+which each correspond to a single evaluation of an input location
+by a schema object.  Annotation or error values are included
+in the output unit by keyword.
+
+Implementations MUST be capable of producing output units with
+all of the following information, although implementations
+MAY allow disabling various fields for performance or space-saving
+reasons.
+
+By default, produced output units MUST include the following information:
+
+* `accepted`: A boolean indicating whether this evaluation accepted
+   the input as a valid instance (`true`) or not (`false`).
+* `inputLocation`: A JSON Pointer (not a URI fragment) indicating
+   the portion of the input evaluated.
+* `schemaLocation`: A full URI, including the scheme and a mandatory
+  JSON Pointer fragment indicating the schema object performing
+  the evaluation.
+* the evaluation path, which is either encoded in the output tree
+  structure using `evaluationSegments` and `subEvaluations`, or
+  in the flat format using `evaluationPath`; in both cases it is
+  a list of property names and array indices, including references,
+  followed to reach the current evaluation, either from the starting
+  point (for `evaluationPath`) or relative to the parent output
+  unit (for `evaluationSegments`).
+* Whichever of `annotations`, `errors`, `droppedAnnotations`, or
+  `droppedErrors` are appropriate; see {{trace}} for usage of the
+  `dropped` fields. Each of these fields is a JSON object where
+  the keys are keywords and the values are annotation or error values.
+
+An additional boolean flag, `relevant`, is only used in certain
+non-default output configurations as defined in {{configuring-output}}.
+
+Errors (whether `errors` or `droppedErrors`) MUST be a list with at
+least one item which MUST be a human-readable message.  Subsequent
+items MAY be present to provide structured error information.
+The specific messages and presence and nature of any structured
+information is not defined by this specification.
+
+#### Serializing output units
 
 JSON Schema output is defined using the JSON Schema data model.
 Implementations MAY deviate from this as supported by their
 specific languages and platforms, however it is RECOMMENDED that the output be
 convertible to the JSON format defined herein via serialization or other means.
 
-## Output Formats
+### Output Formats
 
-This specification defines four output formats.  See the "Output Structure"
-section for the requirements of each format.
+Two output formats are specified:
 
-* Flag - A boolean which simply indicates the overall validation result
-  with no further details.
-* Basic - Provides validation information in a flat list structure.
-* Detailed - Provides validation information in a condensed hierarchical
-  structure based on the structure of the schema.
-* Verbose - Provides validation information in an uncondensed hierarchical
-  structure that matches the exact structure of the schema.
+* A flat list of output units where the first unit MUST represent
+  the overall evaluation, and the remaining units have no guaranteed order.
+* A tree structure that parallels the schema evaluation tree.
 
-An implementation SHOULD provide at least one of the "flag", "basic", or "detailed"
-format and MAY provide the "verbose" format.  If it provides one or more of the
-"detailed" or "verbose" formats, it MUST also provide the "flag" format.
-Implementations SHOULD specify in their documentation which formats they support.
+In the tree structure, each output unit for a schema with subschemas
+MUST have two additional fields:
 
-## Minimum Information
+* `subEvaluations` containing the output units produced by sub-evaluations
+   of any of the current unit's keywords.
+* `evaluationSegments` containing the portion of the evaluation path
+  linking the parent output unit to the current unit.
 
-Beyond the simplistic "flag" output, additional information is useful to aid in
-debugging a schema or input.  Each sub-result SHOULD contain the information
-contained within this section at a minimum.
+The first item in `evaluationSegments` is always the keyword from the parent unit.
+Additional segments are used for things like property names from "properties"
+or array indicies for "oneOf".
 
-A single object that contains all of these components is considered an
-output unit.
+Implementations SHOULD omit intervening output units that do not contribute
+annotations or errors, unless configured otherwise.  In such a case,
+`evaluationSegments` can be inspected to see what units were elided.
 
-Implementations MAY elect to provide additional information.
+## Configuring Output {#configuring-output}
 
-### Keyword Relative Location
+### Disabling Output
 
-The relative location of the validating keyword that follows the evaluation
-path.  The value MUST be expressed as a JSON Pointer, and it MUST include
-any by-reference applicators such as "$ref" or "$dynamicRef".
+Users MUST be able to disable output.  When output is disabled,
+the result MUST be a single boolean indicating the
+overall acceptance or rejection of the input.  Implementations
+SHOULD optimize this use case to avoid the performance and memory
+costs of tracking and producing output data.
 
-~~~
-/properties/width/$ref/minimum
-~~~
+Disabling output means that neither errors nor annotations are
+reported.  To debug unexpected results, users are expected to
+re-evaluate with output enabled.  For mechanisms to enable but
+restrict annotation output, see {{configuring-output}}.
 
-Note that this pointer may not be resolvable by the normal JSON Pointer process
-due to the inclusion of these by-reference applicator keywords.
+### Annotation filtering
 
-The JSON key for this information is "keywordLocation".
+Implementations SHOULD support allow and deny lists for specific
+annotation keywords to reduce the amount of resources consumed
+by annotation production and output.  The behavior of using both
+an allow and deny list simultaneously is implementation-defined
+but SHOULD result in an error.
 
-### Keyword Absolute Location
+### Relevant vs trace {#trace}
 
-The absolute, dereferenced location of the validating keyword (where "absolute"
-is used in a different sense than the "absolute-URI" terminology from RFC3986, in that
-the definition does not exclude fragments).  The value MUST
-be expressed as a full URI using the canonical URI of the relevant schema resource
-with a JSON Pointer fragment, and it MUST NOT include by-reference applicators
-such as "$ref" or "$dynamicRef" as non-terminal path components.
-It MAY end in such keywords if the error or annotation is for that
-keyword, such as an unresolvable reference.
+By default, non-streamed output MUST include only relevant output
+units as defined by {{relevance}}.  As noted under formats,
+implementations SHOULD omit units that do not carry any annotation
+or error information by default.
 
-~~~
-https://example.com/schemas/common#/$defs/count/minimum
-~~~
+Implementations MUST allow users to enable trace output, which
+includes an output unit for every evaluation performed, regardless
+of outcome or relevance.
 
-This information MAY be omitted only if either the dynamic scope did not pass
-over a reference or if the schema does not declare an absolute URI as its "$id".
+For non-streamed output in trace mode, output units MUST include
+the `relevance` boolean field indicating whether the unit is
+relevant or not.  Annotations and errors dropped due to relevance
+rules MUST be placed in the `droppedAnnotations` and `droppedErrors`
+fields, respectively.
 
-The JSON key for this information is "absoluteKeywordLocation".
+Implementations MAY offer intermediate modes, such as relevant
+output units plus units from "if" subschemas regardless of
+outcome, which would aid in debugging surprise "else" choices.
 
-### Instance Location
+### Filtering output unit fields
 
-The location of the JSON value within the instance.  The
-value MUST be expressed as a JSON Pointer.
+Implementations MAY allow disabling output unit fields for
+annotation and/or error output to save space or implement performance
+optimizations.  Tracking the evaluation path generally incurs cost,
+and is not necessary for all use cases, although note that it
+can only be entirely disabled in the flat list mode.  Omitting
+`schemaLocation` can substantially shrink output as well, for
+example if the source of instance annotations is not needed.
 
-The JSON key for this information is "instanceLocation".
+## Streaming output
 
-### Error or Annotation
+Implementations MAY support streaming output, which is effectively
+the flat list format, but with the overall evaluation unit arriving
+last by necessity.
 
-The error or annotation that is produced by the validation.
+For simple schemas without conditionals or logical operator keywords,
+relevant-only output is sufficient.
 
-For errors, the specific wording for the message is not defined by this
-specification.  Implementations will need to provide this.
-
-The JSON key for failed validations is "error"; for successful validations
-it is "annotation".
-
-### Nested Results
-
-For the two hierarchical structures, this property will hold nested errors
-and annotations.
-
-The JSON key for nested results in failed validations is "errors"; for
-successful validations it is "annotations".  Note the plural forms, as
-a keyword with nested results can also have a local error or annotation.
-
-## Output Structure {#output-structure}
-
-The output MUST be an object containing a boolean property named "valid".  When
-additional information about the result is required, the output MUST also contain
-"errors" or "annotations" as described below.
-
-* "valid" - a boolean value indicating the overall validation success or
-  failure
-* "errors" - the collection of errors or annotations produced by a failed
-  validation
-* "annotations" - the collection of errors or annotations produced by a
-  successful validation
-
-Unless otherwise specified or required for the overall output structure,
-output units for irrelevant keyword evaluations ({{relevance}})
-SHOULD be omitted, and annotations and errors from such evaluations
-MUST be omitted.
-
-For these examples, the following schema and input will be used.
-
-~~~~~~~~~~
-{::include ./examples/output-structure-example.json}
-~~~~~~~~~~
-
-~~~ json
-[
-  {
-    "x": 2.5,
-    "y": 1.3
-  },
-  {
-    "x": 1,
-    "z": 6.7
-  }
-]
-~~~
-
-This input will fail validation and produce errors, but it's trivial to deduce
-examples for passing schemas that produce annotations.
-
-Specifically, the errors it will produce are:
-
-* The second object is missing a "y" property.
-* The second object has a disallowed "z" property.
-* There are only two objects, but three are required.
-
-Note that the error message wording as depicted in these examples is not a
-requirement of this specification.  Implementations SHOULD craft error messages
-tailored for their audience or provide a templating mechanism that allows their
-users to craft their own messages.
-
-### Flag
-
-In the simplest case, merely the boolean result for the "valid" property
-needs to be fulfilled.
-
-~~~ json
-{
-  "valid": false
-}
-~~~
-
-Because no errors or annotations are returned with this format, it is
-RECOMMENDED that implementations supporting short-circuiting logic
-({{keyword-behaviors}}) use it to return
-failure or success as soon as the outcome can be determined.
-
-### Basic
-
-The "Basic" structure is a flat list of output units.
-
-~~~ json
-{
-  "valid": false,
-  "errors": [
-    {
-      "keywordLocation": "",
-      "instanceLocation": "",
-      "error": "A subschema had errors."
-    },
-    {
-      "keywordLocation": "/items/$ref",
-      "absoluteKeywordLocation":
-        "https://example.com/polygon#/$defs/point",
-      "instanceLocation": "/1",
-      "error": "A subschema had errors."
-    },
-    {
-      "keywordLocation": "/items/$ref/required",
-      "absoluteKeywordLocation":
-        "https://example.com/polygon#/$defs/point/required",
-      "instanceLocation": "/1",
-      "error": "Required property 'y' not found."
-    },
-    {
-      "keywordLocation": "/items/$ref/additionalProperties",
-      "absoluteKeywordLocation":
-        "https://example.com/polygon#/$defs/point/additionalProperties",
-      "instanceLocation": "/1/z",
-      "error": "Additional property 'z' found but was invalid."
-    },
-    {
-      "keywordLocation": "/minItems",
-      "instanceLocation": "",
-      "error": "Expected at least 3 items but found 2"
-    }
-  ]
-}
-~~~
-
-### Detailed
-
-The "Detailed" structure is based on the schema and can be more readable
-for both humans and machines.  Having the structure organized this way makes
-associations between the errors more apparent.  For example, the fact that
-the missing "y" property and the extra "z" property both stem from the same
-location in the instance is not immediately obvious in the "Basic" structure.
-In a hierarchy, the correlation is more easily identified.
-
-The following rules govern the construction of the results object:
-
-* All applicator keywords ("\*Of", "$ref", "if"/"then"/"else", etc.) require
-  a node.
-* Nodes that have no children are removed.
-* Nodes that have a single child are replaced by the child.
-
-Branch nodes do not require an error message or an annotation.
-
-~~~ json
-{
-  "valid": false,
-  "keywordLocation": "",
-  "instanceLocation": "",
-  "errors": [
-    {
-      "valid": false,
-      "keywordLocation": "/items/$ref",
-      "absoluteKeywordLocation":
-        "https://example.com/polygon#/$defs/point",
-      "instanceLocation": "/1",
-      "errors": [
-        {
-          "valid": false,
-          "keywordLocation": "/items/$ref/required",
-          "absoluteKeywordLocation":
-            "https://example.com/polygon#/$defs/point/required",
-          "instanceLocation": "/1",
-          "error": "Required property 'y' not found."
-        },
-        {
-          "valid": false,
-          "keywordLocation": "/items/$ref/additionalProperties",
-          "absoluteKeywordLocation":
-            "https://example.com/polygon#/$defs/point/additionalProperties",
-          "instanceLocation": "/1/z",
-          "error": "Additional property 'z' found but was invalid."
-        }
-      ]
-    },
-    {
-      "valid": false,
-      "keywordLocation": "/minItems",
-      "instanceLocation": "",
-      "error": "Expected at least 3 items but found 2"
-    }
-  ]
-}
-~~~
-
-### Verbose
-
-The "Verbose" structure is a fully realized hierarchy that exactly matches
-that of the schema.  This structure has applications in form generation and
-validation where the error's location is important.
-
-The primary difference between this and the "Detailed" structure is that
-all results are returned, including information from irrelevant ({{relevance}})
-keyword evaluations.  Because of this, it
-is RECOMMENDED that each node also carry a `valid` property to indicate the
-validation result for that node, which can also be used to determine which
-output units are relevant and which are only included because of the verbosity.
-
-Because this output structure can be quite large, a smaller example is given
-here for brevity.  The URI of the full output structure of the example above is:
-[https://json-schema.org/draft/2020-12/output/verbose-example](https://json-schema.org/draft/2020-12/output/verbose-example).
-
-schema:
-
-~~~~~~~~~~
-{::include ./examples/verbose-output-schema.json}
-~~~~~~~~~~
-
-input:
-
-~~~ json
-{
-  "validProp": 5,
-  "disallowedProp": "value"
-}
-~~~
-
-result:
-
-~~~ json
-{
-  "valid": false,
-  "keywordLocation": "",
-  "instanceLocation": "",
-  "errors": [
-    {
-      "valid": true,
-      "keywordLocation": "/type",
-      "instanceLocation": ""
-    },
-    {
-      "valid": true,
-      "keywordLocation": "/properties",
-      "instanceLocation": ""
-    },
-    {
-      "valid": false,
-      "keywordLocation": "/additionalProperties",
-      "instanceLocation": "",
-      "errors": [
-        {
-          "valid": false,
-          "keywordLocation": "/additionalProperties",
-          "instanceLocation": "/disallowedProp",
-          "error": "Additional property 'disallowedProp' found but was invalid."
-        }
-      ]
-    }
-  ]
-}
-~~~
+For schemas where relevance impacts the output, only the trace output
+allows calculating relevance as evaluation proceeds, as relevance
+depends on parent evaluation outcomes.  Because relevance cannot
+be determined for streaming output, all errors and annotations use
+the `errors` and `annotations` fields, respectively, and not `droppedErrors`
+or `droppedAnnotations`.
 
 ### Output validation schemas
 
 For convenience, JSON Schema has been provided to validate output generated
 by implementations.  Its URI is:
-[https://json-schema.org/draft/2020-12/output/schema](https://json-schema.org/draft/2020-12/output/schema).
+
+*TBD*
 
 # Extending `format`
 
