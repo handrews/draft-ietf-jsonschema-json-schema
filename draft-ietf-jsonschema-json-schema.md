@@ -3134,7 +3134,7 @@ convertible to the JSON format defined herein via serialization or other means.
 
 ### Output Formats
 
-Two output formats are specified:
+Two output formats are specified, both of which MUST be supported:
 
 * A flat list of output units where the first unit MUST represent
   the overall evaluation, and the remaining units have no guaranteed order.
